@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>RDS CloudWatch Metrics</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        canvas { max-width: 800px; margin-bottom: 40px; }
+    </style>
+</head>
+<body>
+    <h1>RDS CloudWatch Metrics</h1>
+
+    <h2>CPU Utilization (%)</h2>
+    <canvas id="cpuChart"></canvas>
+
+    <h2>Free Storage Space (GB)</h2>
+    <canvas id="storageChart"></canvas>
+
+    <h2>Database Connections</h2>
+    <canvas id="connectionsChart"></canvas>
+
+    <h2>BinLog Disk Usage (MB)</h2>
+    <canvas id="binlogChart"></canvas>
+
+    <h2>Free Memory (MB)</h2>
+    <canvas id="memoryChart"></canvas>
+
+    <h2>Total IOPS </h2>
+    <canvas id="iopsChart"></canvas>
+
+    <script>
+        const baseUrl = "/";
+
+        async function fetchMetric(endpoint) {
+            const res = await fetch(baseUrl + endpoint);
+            const data = await res.json();
+            return data.Datapoints || [];
+        }
+
+        function prepareChartData(datapoints, valueField = "Average") {
+            datapoints.sort((a,b) => new Date(a.Timestamp) - new Date(b.Timestamp));
+            return {
+                labels: datapoints.map(dp => new Date(dp.Timestamp).toLocaleTimeString()),
+                data: datapoints.map(dp => dp[valueField] ?? dp.TotalIOPS)
+            };
+        }
+
+        async function renderCharts() {
+            // CPU
+            const cpuPoints = await fetchMetric("rds/cpu");
+            const cpuData = prepareChartData(cpuPoints, "Average");
+            new Chart(document.getElementById("cpuChart"), {
+                type: "line",
+                data: { labels: cpuData.labels, datasets:[{ label:"CPU Utilization (%)", data:cpuData.data, borderColor:"rgba(75,192,192,1)", backgroundColor:"rgba(75,192,192,0.2)", tension:0.2 }] },
+                options:{ scales:{ y:{ beginAtZero:true } } }
+            });
+
+            // Free Storage
+            const storagePoints = await fetchMetric("rds/storage");
+            const storageData = prepareChartData(storagePoints, "Minimum");
+            new Chart(document.getElementById("storageChart"), {
+                type:"line",
+                data:{ labels:storageData.labels, datasets:[{ label:"Free Storage (GB)", data:storageData.data.map(x=>x/(1024*1024*1024)), borderColor:"rgba(255,159,64,1)", backgroundColor:"rgba(255,159,64,0.2)", tension:0.2 }] },
+                options:{ scales:{ y:{ beginAtZero:true } } }
+            });
+
+            // DB Connections
+            const connPoints = await fetchMetric("rds/connections");
+            const connData = prepareChartData(connPoints, "Average");
+            new Chart(document.getElementById("connectionsChart"), {
+                type:"line",
+                data:{ labels:connData.labels, datasets:[{ label:"Database Connections", data:connData.data, borderColor:"rgba(153,102,255,1)", backgroundColor:"rgba(153,102,255,0.2)", tension:0.2 }] },
+                options:{ scales:{ y:{ beginAtZero:true } } }
+            });
+
+            // BinLog Disk Usage
+            const binlogPoints = await fetchMetric("rds/binlog");
+            const binlogData = prepareChartData(binlogPoints, "Maximum");
+            new Chart(document.getElementById("binlogChart"), {
+                type:"line",
+                data:{ labels:binlogData.labels, datasets:[{ label:"BinLog Disk Usage (MB)", data:binlogData.data.map(x=>x/(1024*1024)), borderColor:"rgba(255,99,132,1)", backgroundColor:"rgba(255,99,132,0.2)", tension:0.2 }] },
+                options:{ scales:{ y:{ beginAtZero:true } } }
+            });
+
+            // Freeable Memory
+            const memoryPoints = await fetchMetric("rds/freememory");
+            const memoryData = prepareChartData(memoryPoints, "Minimum");
+            new Chart(document.getElementById("memoryChart"), {
+                type:"line",
+                data:{ labels:memoryData.labels, datasets:[{ label:"Free Memory (MB)", data:memoryData.data.map(x=>x/(1024*1024)), borderColor:"rgba(54,162,235,1)", backgroundColor:"rgba(54,162,235,0.2)", tension:0.2 }] },
+                options:{ scales:{ y:{ beginAtZero:true } } }
+            });
+
+            // Total IOPS x100
+            const iopsPoints = await fetchMetric("rds/totaliops");
+            const iopsData = prepareChartData(iopsPoints, "TotalIOPS");
+            new Chart(document.getElementById("iopsChart"), {
+                type:"line",
+                data:{ labels:iopsData.labels, datasets:[{ label:"Total IOPS", data:iopsData.data.map(x=>x*100), borderColor:"rgba(255,206,86,1)", backgroundColor:"rgba(255,206,86,0.2)", tension:0.2 }] },
+                options:{ scales:{ y:{ beginAtZero:true } } }
+            });
+        }
+
+        renderCharts();
+    </script>
+</body>
+</html>
